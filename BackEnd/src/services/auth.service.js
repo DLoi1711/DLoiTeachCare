@@ -2,6 +2,7 @@ const User = require("../models/user.model");
 const bcrypt = require("bcrypt");
 const jwtUtil = require("../utils/jwt.util");
 const mailer = require("../config/mail");
+const CheckIn = require("../models/checkin.model");
 
 // Kích Hoạt Tài Khoản
 async function activateAccount(token, password, descriptor) {

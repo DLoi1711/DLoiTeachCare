@@ -7,8 +7,8 @@ import {
 } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { Layout } from "./components/Layout";
-import { Login } from "./pages/Login";
-import { ForgotPassword } from "./pages/ForgotPassword";
+import { Login } from "./pages/auth/Login";
+import { ForgotPassword } from "./pages/auth/ForgotPassword";
 import { AdminDashboard } from "./pages/AdminDashboard";
 import { TechnicianBoard } from "./pages/TechnicianBoard";
 import { Inventory } from "./pages/Inventory";
@@ -25,8 +25,8 @@ import { PersonalSchedule } from "./pages/PersonalSchedule";
 import { ManagerSchedule } from "./pages/ManagerSchedule";
 import Activate from "./pages/ActivateAccount";
 import RegisterFace from "./pages/RegisterFace";
-import FaceCheckIn from "./pages/FaceCheckIn";
-import FaceLogin from "./pages/FaceLogin";
+import FaceCheckIn from "./pages/auth/FaceCheckIn";
+import FaceLogin from "./pages/auth/FaceLogin";
 
 const AuthInitializer = () => {
   const { fetchUserProfile } = useAuth();

@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import * as faceapi from 'face-api.js';
 import toast from 'react-hot-toast';
-import { ScanFace, RefreshCw, CheckCircle2 } from 'lucide-react';
+import { ScanFace, RefreshCw, CheckCircle2, ChevronLeft } from 'lucide-react';
 
 const API_BASE = 'http://localhost:3000/api';
 
@@ -38,7 +38,7 @@ export default function FaceCheckIn() {
         setStatusText('Đang kết nối camera...');
         startVideo();
       } catch (err) {
-        toast.error('Lỗi khi khởi tạo nhận diện khuôn mặt');
+        toast.error('Lỗi khi khởi tạo nhận diện');
         setStatusText('Lỗi môi trường hệ thống');
         setLoading(false);
       }
@@ -72,7 +72,6 @@ export default function FaceCheckIn() {
 
   const handleVideoPlay = () => {
     if (scanInterval.current) clearInterval(scanInterval.current);
-    
     scanInterval.current = setInterval(async () => {
       if (!videoRef.current || isSuccess) return;
 
@@ -94,11 +93,8 @@ export default function FaceCheckIn() {
       setStatusText('Đã nhận diện! Đang ghi nhận...');
       
       const descriptor = Array.from(detection.descriptor);
-      
       const res = await axios.post(`${API_BASE}/schedules/check-in`, { 
-        descriptor,
-        date: targetDate,
-        shift: targetShift
+        descriptor, date: targetDate, shift: targetShift
       }, { withCredentials: true });
       
       const statusMessage = res.data.checkInStatus === 'late' 
@@ -109,10 +105,8 @@ export default function FaceCheckIn() {
       
       const stream = videoRef.current?.srcObject as MediaStream;
       stream?.getTracks().forEach(track => track.stop());
-      
       navigate('/my-schedule');
     } catch (err: any) {
-      console.error(err);
       toast.error('Nhận diện chưa khớp hoặc lỗi check-in. Đang thử lại...');
       setStatusText('Không khớp! Đang thử lại...');
       setIsSuccess(false);
@@ -122,19 +116,18 @@ export default function FaceCheckIn() {
 
   return (
     <div className="min-h-[80vh] bg-slate-50 dark:bg-slate-900 flex flex-col items-center justify-center p-4">
-      <div className="max-w-md w-full bg-white dark:bg-slate-800 p-8 rounded-2xl shadow-xl flex flex-col items-center border border-slate-100 dark:border-slate-700">
-        <div className="bg-emerald-100 dark:bg-emerald-900 shadow-inner w-16 h-16 rounded-full flex items-center justify-center text-emerald-600 dark:text-emerald-300 mb-6 relative">
-          {isSuccess ? <CheckCircle2 size={28} /> : <ScanFace size={28} />}
-          {isSuccess && (
-             <div className="absolute inset-0 rounded-full border-4 border-emerald-500 shadow-[0_0_15px_rgba(16,185,129,0.5)] animate-pulse"></div>
-          )}
+      <div className="max-w-md w-full bg-white dark:bg-slate-800 p-8 rounded-3xl shadow-xl flex flex-col items-center border border-slate-200 dark:border-slate-700">
+        
+        <div className="w-16 h-16 bg-gradient-to-tr from-emerald-400 to-teal-500 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-emerald-500/30 mb-6 relative transform rotate-3">
+          {isSuccess ? <CheckCircle2 size={32} /> : <ScanFace size={32} />}
         </div>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-white mb-2 text-center">Check-in Ca Làm Việc</h1>
-        <p className="text-slate-500 dark:text-slate-400 text-center text-sm mb-6">
-          Ca {targetShift === 'morning' ? 'Sáng' : 'Chiều'} ngày {targetDate}
-        </p>
+        
+        <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white mb-2 text-center tracking-tight">Check-in Ca Làm Việc</h1>
+        <div className="inline-flex items-center px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-sm font-medium mb-8">
+          Ca <span className="text-emerald-600 dark:text-emerald-400 font-bold mx-1">{targetShift === 'morning' ? 'Sáng' : 'Chiều'}</span> ngày {targetDate}
+        </div>
 
-        <div className={`relative w-72 h-72 mb-6 rounded-full overflow-hidden bg-slate-200 dark:bg-slate-700 mx-auto shadow-inner border-4 transition-all duration-300 ${isSuccess ? 'border-emerald-500 shadow-emerald-500/50' : 'border-emerald-100 dark:border-emerald-800/50'}`}>
+        <div className={`relative w-72 h-72 mb-6 rounded-full overflow-hidden bg-slate-100 dark:bg-slate-700 mx-auto shadow-inner ring-4 ring-offset-4 dark:ring-offset-slate-800 transition-all duration-500 ${isSuccess ? 'ring-emerald-500 shadow-[0_0_30px_rgba(16,185,129,0.4)]' : 'ring-emerald-500/30'}`}>
           <video 
             ref={videoRef} 
             autoPlay 
@@ -143,10 +136,15 @@ export default function FaceCheckIn() {
             onPlay={handleVideoPlay}
             className="w-full h-full object-cover transform scale-x-[-1]" 
           />
+          
+          {!isSuccess && !loading && (
+             <div className="absolute inset-0 bg-gradient-to-b from-transparent via-emerald-500/20 to-transparent animate-[pulse_2s_ease-in-out_infinite] pointer-events-none border-t-2 border-emerald-500/50"></div>
+          )}
+
           {(loading || statusText) && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60 z-10 text-white p-4 text-center">
-              <RefreshCw className="animate-spin mb-3 text-emerald-400" size={32} />
-              <p className="text-xs font-semibold">{statusText}</p>
+            <div className={`absolute inset-0 flex flex-col items-center justify-center backdrop-blur-sm z-10 text-white p-4 text-center transition-colors ${isSuccess ? 'bg-emerald-600/80' : 'bg-slate-900/60'}`}>
+              {!isSuccess && <RefreshCw className="animate-spin mb-3 text-emerald-400" size={32} />}
+              <p className="text-sm font-bold tracking-wide">{statusText}</p>
             </div>
           )}
         </div>
@@ -158,9 +156,9 @@ export default function FaceCheckIn() {
             navigate(-1);
           }}
           disabled={isSuccess}
-          className="w-full mt-3 text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300 font-medium py-2 rounded-xl transition-colors disabled:opacity-50"
+          className="w-full mt-2 flex items-center justify-center gap-2 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white font-semibold py-3 rounded-xl transition-colors disabled:opacity-50 hover:bg-slate-100 dark:hover:bg-slate-700"
         >
-          Hủy bỏ
+          <ChevronLeft size={18} /> Quay lại
         </button>
       </div>
     </div>

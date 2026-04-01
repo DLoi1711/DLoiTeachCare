@@ -118,7 +118,7 @@ const repairTicketSchema = new mongoose.Schema(
     // Bảo hành
     isWarrantyClaim: { type: Boolean, default: false },
     originalTicket: { type: mongoose.Schema.Types.ObjectId, ref: 'RepairTicket' },
-    warrantyClaimType: { type: String, enum: ['STORE_FAULT', 'CUSTOMER_FAULT'] },
+    warrantyClaimType: { type: String, enum: ['USTORE_FALT', 'CUSTOMER_FAULT'] },
   },
   { timestamps: true },
 );
