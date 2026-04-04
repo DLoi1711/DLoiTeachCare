@@ -2,9 +2,9 @@ const mongoose = require("mongoose");
 
 const ticketSchema = mongoose.Schema({
   customerId: { type: mongoose.Schema.Types.ObjectId, ref: "Customer" },
-  device: { type: mongoose.Schema.Types.ObjectId, ref: "Device" },
+  deviceId: { type: mongoose.Schema.Types.ObjectId, ref: "Device" },
   img: { type: String, required: true },
-  descirption: { type: String, required: true },
+  description: { type: String, required: true },
   status: {
     type: String,
     enum: [
@@ -18,7 +18,8 @@ const ticketSchema = mongoose.Schema({
       "Recived",
       "Completed",
     ],
-  default: 'Pending' },
+    default: 'Pending'
+  },
   createdDate: { type: Date, default: Date.now },
 });
 

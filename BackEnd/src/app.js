@@ -3,14 +3,15 @@ const cookieParser = require('cookie-parser');
 const cors = require('cors');
 const authRoutes = require('./routes/auth.routes');
 const userRoutes = require('./routes/user.routes');
-const customerRoutes = require('./routes/customer.routes');
-const repairTicketRoutes = require('./routes/repairTicket.routes');
+// const repairTicketRoutes = require('./routes/repairTicket.routes');
+const ticketRouter = require('./modules/ticket/ticket.routes')
 const deviceRoutes = require('./routes/device.routes');
 const partRoutes = require('./routes/part.routes');
 const supplierRoutes = require('./routes/supplier.routes');
 const kpiRoutes = require('./routes/kpi.routes');
 const userSalaryRoutes = require('./routes/userSalary.routes')
 const warrantyRoutes = require('./routes/warranty.routes')
+const customerRouter = require('./modules/customer/customer.routes')
 
 const connectDB = require('./config/mongo')
 require('dotenv').config();
@@ -29,8 +30,7 @@ app.use(
 
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
-app.use('/api/customers', customerRoutes);
-app.use('/api/ticket', repairTicketRoutes);
+app.use('/api/tickets', ticketRouter);
 app.use('/api/devices', deviceRoutes);
 app.use('/api/parts', partRoutes);
 app.use('/api/suppliers', supplierRoutes);
@@ -38,6 +38,7 @@ app.use('/api/kpi', kpiRoutes);
 app.use('/api/schedules', workScheduleRoutes);
 app.use('/api/salary', userSalaryRoutes);
 app.use('/api/warranties', warrantyRoutes);
+app.use('/api/customers', customerRouter)
 
 
 module.exports = app;

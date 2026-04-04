@@ -8,4 +8,8 @@ router.post('/', auth, role(ROLES.FRONTDESK), controller.create);
 
 router.get('/customer/:customerId', auth, controller.getByCustomer);
 
+router.get('/', auth, controller.getAllDevice)
+
+router.get('/search', auth, controller.search);
+
 module.exports = router;

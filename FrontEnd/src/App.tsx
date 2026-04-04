@@ -96,12 +96,12 @@ const AppRoutes = () => {
                 user.role === "manager"
                   ? "/admin"
                   : user.role === "frontdesk"
-                  ? "/frontdesk"
-                  : user.role === "technician"
-                  ? "/technician"
-                  : user.role === "warehouse"
-                  ? "/inventory"
-                  : "/admin"
+                    ? "/frontdesk"
+                    : user.role === "technician"
+                      ? "/technician"
+                      : user.role === "warehouse"
+                        ? "/inventory"
+                        : "/admin"
               }
               replace
             />
@@ -119,12 +119,12 @@ const AppRoutes = () => {
                 user.role === "manager"
                   ? "/admin"
                   : user.role === "frontdesk"
-                  ? "/frontdesk"
-                  : user.role === "technician"
-                  ? "/technician"
-                  : user.role === "warehouse"
-                  ? "/inventory"
-                  : "/admin"
+                    ? "/frontdesk"
+                    : user.role === "technician"
+                      ? "/technician"
+                      : user.role === "warehouse"
+                        ? "/inventory"
+                        : "/admin"
               }
               replace
             />
