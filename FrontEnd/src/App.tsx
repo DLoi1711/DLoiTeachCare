@@ -10,7 +10,7 @@ import { Layout } from "./components/Layout";
 import { Login } from "./pages/auth/Login";
 import { ForgotPassword } from "./pages/auth/ForgotPassword";
 import { AdminDashboard } from "./pages/AdminDashboard";
-import { TechnicianBoard } from "./pages/TechnicianBoard";
+import TechnicianBoard from "./pages/TechnicianBoard";
 import { Inventory } from "./pages/Inventory";
 import { CustomerTracking } from "./pages/CustomerTracking";
 import { KPIDashboard } from "./pages/KPIDashboard";

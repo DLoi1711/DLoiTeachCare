@@ -1,579 +1,405 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import axios from 'axios';
-import { motion } from 'framer-motion';
-import { useAuth } from '../context/AuthContext';
+import React, { useState, useEffect, useMemo } from "react";
+import axios from "axios";
+import {
+  CheckCircle2,
+  Wrench,
+  X,
+  Cpu,
+  User,
+  Phone,
+  AlertCircle,
+  Search,
+  Eraser,
+  Hammer,
+  Check
+} from "lucide-react";
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api';
+const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:3000/api";
+
+axios.interceptors.request.use(
+  (config) => {
+    const token = localStorage.getItem("token");
+    if (token) config.headers.Authorization = `Bearer ${token}`;
+    return config;
+  },
+  (error) => Promise.reject(error)
+);
 
 interface Ticket {
   _id: string;
-  ticketCode: string;
+  img: string;
+  description: string;
+  issue?: string;
+  price?: number;
   status: string;
-  initialIssue: string;
-  isWarrantyClaim?: boolean;
-  warrantyClaimType?: 'STORE_FAULT' | 'CUSTOMER_FAULT';
-  quote?: {
-    diagnosisResult?: string;
-    laborCost?: number;
-    estimatedCost?: number;
-    workDescription?: string;
-    estimatedCompletionDate?: string;
-  };
-  inventoryRequest?: {
-    status?: string;
-    requiredParts?: Array<{
-      part?: { _id?: string; partName?: string; brand?: string; price?: number };
-      quantity?: number;
-    }>;
-  };
-  technician?: { _id: string; fullName: string };
-  device?: {
-    deviceType?: string;
-    brand: string;
-    model: string;
-    customer?: { fullName: string; email: string };
-  };
+  createdDate: string;
+  customerId?: { fullName: string; phone: string };
+  deviceId?: { brand: string; model: string; deviceType: string };
 }
 
-const statusLabels: Record<string, string> = {
-  COMPLETED: 'Hoàn thành',
-  PAYMENTED: 'Đã thanh toán',
-  REJECTED: 'Từ chối',
-  PENDING: 'Đang chờ',
-  IN_PROGRESS: 'Đang xử lý',
-  CANCELLED: 'Đã hủy',
-  DIAGNOSING: 'Kỹ thuật kiểm tra',
-  WAITING_INVENTORY: 'Chờ kho duyệt',
-  INVENTORY_APPROVED: 'Kho đã duyệt',
-  INVENTORY_REJECTED: 'Kho từ chối',
-  QUOTED: 'Đã gửi báo giá',
-  CUSTOMER_APPROVED: 'Khách đồng ý',
-  CUSTOMER_REJECTED: 'Khách từ chối',
-  RECEIVED: 'Mới tiếp nhận',
-  DONE_INVENTORY_REJECTED: 'Kho từ chối',
-  WARRANTY_DONE: 'Bảo hành xong',
-};
-
-const statusColorClasses: Record<string, string> = {
-  RECEIVED: 'bg-blue-100 text-blue-700',
-  MANAGER_ASSIGNED: 'bg-indigo-100 text-indigo-700',
-  DIAGNOSING: 'bg-violet-100 text-violet-700',
-  WAITING_INVENTORY: 'bg-amber-100 text-amber-700',
-  INVENTORY_APPROVED: 'bg-emerald-100 text-emerald-700',
-  INVENTORY_REJECTED: 'bg-rose-100 text-rose-700',
-  QUOTED: 'bg-cyan-100 text-cyan-700',
-  CUSTOMER_APPROVED: 'bg-teal-100 text-teal-700',
-  CUSTOMER_REJECTED: 'bg-red-100 text-red-700',
-  IN_PROGRESS: 'bg-purple-100 text-purple-700',
-  COMPLETED: 'bg-green-100 text-green-700',
-  PAYMENTED: 'bg-emerald-200 text-emerald-800',
-  REJECTED: 'bg-red-100 text-red-700',
-  CANCELLED: 'bg-slate-200 text-slate-700',
-  PENDING: 'bg-yellow-100 text-yellow-700',
-  DONE_INVENTORY_REJECTED: 'bg-red-100 text-red-700',
-  WARRANTY_DONE: 'bg-violet-200 text-violet-800',
-};
-
-interface PartOption {
-  _id: string;
-  partName: string;
-  brand?: string;
-  stock?: number;
-}
-
-const statusTimeline = ['RECEIVED', 'DIAGNOSING', 'WAITING_INVENTORY', 'INVENTORY_APPROVED', 'QUOTED', 'IN_PROGRESS', 'COMPLETED'];
-
-export const TechnicianBoard: React.FC = () => {
-  const { user } = useAuth();
-  const isFrontdesk = user?.role === 'frontdesk';
-  const isTechnician = user?.role === 'technician';
-
+export default function TechnicianBoard() {
   const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [technicians, setTechnicians] = useState<any[]>([]);
-  const [parts, setParts] = useState<PartOption[]>([]);
-  const [selectedTech, setSelectedTech] = useState('');
-  const [active, setActive] = useState<Ticket | null>(null);
-  const [activeTab, setActiveTab] = useState<'request' | 'quote' | 'reject' | 'warranty'>('request');
-  const [note, setNote] = useState('');
-  const [rejectionMessage, setRejectionMessage] = useState('Hiện tại cửa hàng không có linh kiện thay thế. Mong quý khách thông cảm.');
-  const [quoteError, setQuoteError] = useState('');
-  const [doneSearch, setDoneSearch] = useState('');
-  const [donePage, setDonePage] = useState(1);
-  const donePageSize = 6;
+  const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState("");
 
-  const [quote, setQuote] = useState({
-    diagnosisResult: '',
-    laborCost: '',
-    estimatedCost: '',
-    workDescription: '',
-    estimatedCompletionDate: '',
-  });
+  // State cho Modal báo lỗi & báo giá
+  const [activeTicket, setActiveTicket] = useState<Ticket | null>(null);
+  const [issueText, setIssueText] = useState("");
+  const [priceValue, setPriceValue] = useState<number | "">("");
+  const [newImageFile, setNewImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
 
-  // warrantyMonths per part: { [partId]: 0 | 1 | 3 | 6 }
-  const [partsWarranty, setPartsWarranty] = useState<Record<string, number>>({});
+  // Hàm gọi API gộp: Lấy cả phiếu đang chờ và phiếu của KTV này
+  const fetchAllTickets = async () => {
+    try {
+      setLoading(true);
+      const [pendingRes, techRes] = await Promise.all([
+        axios.get(`${API_BASE}/tickets/pending`),
+        axios.get(`${API_BASE}/tickets/technician`)
+      ]);
 
-  const approvedPartsCost = useMemo(() => {
-    const requiredParts = active?.inventoryRequest?.requiredParts || [];
-    return requiredParts.reduce((total, item) => total + (item.part?.price || 0) * (item.quantity || 0), 0);
-  }, [active]);
+      const pendingData = Array.isArray(pendingRes.data) ? pendingRes.data : pendingRes.data.data || pendingRes.data.tickets || [];
+      const techData = Array.isArray(techRes.data) ? techRes.data : techRes.data.data || techRes.data.tickets || [];
 
-  const todayString = useMemo(() => {
-    const today = new Date();
-    const offset = today.getTimezoneOffset();
-    const localDate = new Date(today.getTime() - offset * 60 * 1000);
-    return localDate.toISOString().slice(0, 10);
+      setTickets([...pendingData, ...techData]);
+    } catch (err) {
+      console.error("Lỗi tải danh sách phiếu:", err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchAllTickets();
+    const interval = setInterval(fetchAllTickets, 60000);
+    return () => clearInterval(interval);
   }, []);
 
-  const [inventoryReq, setInventoryReq] = useState({
-    needsReplacement: false,
-    noteFromTechnician: '',
-    requiredParts: [{ part: '', quantity: 1, unitPrice: 0 }],
-  });
-
-  const loadTickets = async () => {
-    const params: any = { limit: 100, sort: '-createdAt' };
-    if (isFrontdesk && selectedTech) params.technicianId = selectedTech;
-
-    const res = await axios.get(`${API_BASE}/ticket`, { params, withCredentials: true });
-    setTickets(res.data.data || []);
-  };
-
-  const loadTechnicians = async () => {
-    if (!isFrontdesk) return;
-    const res = await axios.get(`${API_BASE}/users?role=technician`, { withCredentials: true });
-    setTechnicians(res.data.data || []);
-  };
-
-  const loadParts = async () => {
-    const res = await axios.get(`${API_BASE}/parts`, { withCredentials: true });
-    setParts(res.data || []);
-  };
-
-  useEffect(() => {
-    loadTickets().catch(() => undefined);
-    loadTechnicians().catch(() => undefined);
-    loadParts().catch(() => undefined);
-  }, [selectedTech]);
-
-  const pendingAssign = useMemo(() => tickets.filter((t) => t.status === 'RECEIVED'), [tickets]);
-  const inFlow = useMemo(
-    () =>
-      tickets.filter((t) => ['DIAGNOSING', 'WAITING_INVENTORY', 'INVENTORY_APPROVED', 'INVENTORY_REJECTED', 'QUOTED', 'CUSTOMER_APPROVED', 'IN_PROGRESS'].includes(t.status)),
-    [tickets],
-  );
-  const doneRaw = useMemo(() => tickets.filter((t) => ['COMPLETED', 'PAYMENTED', 'CUSTOMER_REJECTED', 'DONE_INVENTORY_REJECTED', 'WARRANTY_DONE'].includes(t.status)), [tickets]);
-
-  const done = useMemo(() => {
-    const q = doneSearch.trim().toLowerCase();
-    if (!q) return doneRaw;
-    return doneRaw.filter((t) => {
-      const code = String(t.ticketCode || '').toLowerCase();
-      const customer = String(t.device?.customer?.fullName || '').toLowerCase();
-      const deviceType = String(t.device?.deviceType || '').toLowerCase();
-      const brand = String(t.device?.brand || '').toLowerCase();
-      const model = String(t.device?.model || '').toLowerCase();
-      const device = `${deviceType} ${brand} ${model}`.toLowerCase();
-      return code.includes(q) || customer.includes(q) || device.includes(q);
-    });
-  }, [doneRaw, doneSearch]);
-
-  const doneTotalPages = Math.max(1, Math.ceil(done.length / donePageSize));
-
-  const donePaged = useMemo(() => {
-    const start = (donePage - 1) * donePageSize;
-    return done.slice(start, start + donePageSize);
-  }, [done, donePage]);
-
-  const assignTech = async (ticketId: string, technicianId: string) => {
-    await axios.patch(`${API_BASE}/ticket/${ticketId}/assign`, { technicianId }, { withCredentials: true });
-    loadTickets();
-  };
-
-  const submitInventoryRequest = async () => {
-    if (!active) return;
-    const payload = inventoryReq.needsReplacement ? inventoryReq : { ...inventoryReq, noteFromTechnician: '', requiredParts: [] };
-
-    await axios.patch(`${API_BASE}/ticket/${active._id}/inventory-request`, payload, { withCredentials: true });
-
-    if (!inventoryReq.needsReplacement) {
-      setActiveTab('quote');
-      setActive({ ...active, status: 'INVENTORY_APPROVED', inventoryRequest: { ...(active.inventoryRequest || {}), status: 'NOT_REQUIRED', requiredParts: [] } });
-      loadTickets();
-      return;
-    }
-
-    setActive(null);
-    setActiveTab('request');
-    loadTickets();
-  };
-
-  const submitQuote = async () => {
-    if (!active || active.status !== 'INVENTORY_APPROVED') return;
-
-    const selectedDate = quote.estimatedCompletionDate ? new Date(quote.estimatedCompletionDate) : null;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    if (selectedDate && selectedDate.getTime() < today.getTime()) {
-      setQuoteError('Ngày dự kiến hoàn thành không được ở quá khứ.');
-      return;
-    }
-
-    setQuoteError('');
-
-    await axios.patch(
-      `${API_BASE}/ticket/${active._id}/quotation`,
-      { ...quote, laborCost: Number(quote.laborCost || 0), estimatedCost: Number(quote.estimatedCost || 0), partsWarranty: Object.entries(partsWarranty).map(([partId, warrantyMonths]) => ({ partId, warrantyMonths })) },
-      { withCredentials: true },
+  const filteredTickets = useMemo(() => {
+    if (!searchTerm.trim()) return tickets;
+    const s = searchTerm.toLowerCase();
+    return tickets.filter(t =>
+      t.customerId?.fullName?.toLowerCase().includes(s) ||
+      t.customerId?.phone?.includes(s) ||
+      t.deviceId?.brand?.toLowerCase().includes(s) ||
+      t.deviceId?.model?.toLowerCase().includes(s) ||
+      t.description?.toLowerCase().includes(s)
     );
-    setActive(null);
-    setActiveTab('request');
-    setPartsWarranty({});
-    loadTickets();
+  }, [searchTerm, tickets]);
+
+  // Hành động: Nhận máy (Pending -> Diagnosing)
+  const handleAcceptTicket = async (ticketId: string) => {
+    try {
+      await axios.put(`${API_BASE}/tickets/${ticketId}/diagnosing`);
+      fetchAllTickets();
+    } catch (err) {
+      alert("Lỗi khi nhận máy!");
+      console.error(err);
+    }
   };
 
-  const sendInventoryRejection = async () => {
-    if (!active || active.status !== 'INVENTORY_REJECTED') return;
-    await axios.patch(`${API_BASE}/ticket/${active._id}/inventory-reject-mail`, { message: rejectionMessage }, { withCredentials: true });
-    setActive(null);
-    setActiveTab('request');
-    loadTickets();
+  // Hành động: Nộp báo giá & báo lỗi
+  const handleSubmitDiagnosis = async () => {
+    if (!activeTicket) return;
+    try {
+      const formData = new FormData();
+      formData.append("issue", issueText);
+      formData.append("price", String(priceValue));
+      formData.append("status", "AwaitingQuote");
+
+      if (newImageFile) formData.append("img", newImageFile);
+
+      await axios.patch(`${API_BASE}/tickets/${activeTicket._id}/diagnose`, formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+
+      setActiveTicket(null);
+      setIssueText("");
+      setPriceValue("");
+      setNewImageFile(null);
+      setImagePreview(null);
+      fetchAllTickets();
+    } catch (err) {
+      alert("Lỗi khi lưu thông tin báo giá!");
+      console.error(err);
+    }
   };
 
-  const startRepair = async (id: string) => {
-    await axios.patch(`${API_BASE}/ticket/${id}/start`, {}, { withCredentials: true });
-    loadTickets();
+  const handleCompleteTicket = async (ticketId: string) => {
+    if (!confirm("Xác nhận đã sửa xong máy này?")) return;
+    try {
+      await axios.put(`${API_BASE}/tickets/${ticketId}/repaired`);
+      fetchAllTickets();
+    } catch (err) {
+      alert("Lỗi khi cập nhật hoàn thành!");
+      console.error(err);
+    }
   };
 
-  const complete = async (id: string) => {
-    await axios.patch(`${API_BASE}/ticket/${id}/complete`, { pickupNote: note, usedParts: [], finalCost: 0 }, { withCredentials: true });
-    setNote('');
-    loadTickets();
-  };
-
-  const completeWarranty = async (id: string) => {
-    await axios.patch(`${API_BASE}/warranties/ticket/${id}/complete`, { pickupNote: '' }, { withCredentials: true });
-    loadTickets();
-  };
-
-  const startWarrantyRepair = async (id: string) => {
-    await axios.patch(`${API_BASE}/warranties/ticket/${id}/start`, {}, { withCredentials: true });
-    loadTickets();
-  };
-
-  useEffect(() => {
-    setDonePage(1);
-  }, [doneSearch]);
-
-  useEffect(() => {
-    if (donePage > doneTotalPages) setDonePage(doneTotalPages);
-  }, [donePage, doneTotalPages]);
-
-  const renderTimeline = (status: string) => {
-    const currentIdx = statusTimeline.indexOf(status);
-    return (
-      <div className="flex gap-1 mt-2">
-        {statusTimeline.map((s, idx) => (
-          <div key={s} className={`h-1.5 flex-1 rounded-full ${currentIdx >= idx ? 'bg-indigo-500' : 'bg-slate-200'}`} />
-        ))}
-      </div>
-    );
-  };
+  // Phân loại vé
+  const pendingTickets = filteredTickets.filter((t) => t.status === "Pending");
+  const diagnosingTickets = filteredTickets.filter((t) => t.status === "Diagnosing");
+  const repairingTickets = filteredTickets.filter((t) => t.status === "Repairing");
 
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
+    <div className="p-6 bg-slate-50 min-h-screen text-slate-800">
+      {/* HEADER & SEARCH BAR */}
+      <div className="mb-8 space-y-4 md:space-y-0 md:flex md:items-center md:justify-between">
         <div>
+          <h1 className="text-2xl font-black text-slate-900 tracking-tight">Khu vực Kỹ Thuật Viên</h1>
+          <p className="text-slate-500 text-sm mt-1">Quản lý tiếp nhận và xử lý sửa chữa thiết bị.</p>
         </div>
-        {isFrontdesk && (
-          <select value={selectedTech} onChange={(e) => setSelectedTech(e.target.value)} className="border rounded-xl px-3 py-2 bg-white">
-            <option value="">Tất cả kỹ thuật viên</option>
-            {technicians.map((t) => (
-              <option key={t._id} value={t._id}>{t.fullName}</option>
-            ))}
-          </select>
-        )}
-      </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <section className="bg-white border rounded-2xl p-4">
-          <h2 className="font-semibold mb-3">Chờ phân công</h2>
-          {pendingAssign.map((t) => (
-            <div key={t._id} className="border rounded-xl p-3 mb-3">
-              <p className="font-semibold">{t.ticketCode}</p>
-              <p className="text-sm">{t.device?.deviceType || '-'} • {t.device?.brand || '-'} • {t.device?.model || '-'}</p>
-              <p className="text-xs text-slate-500">{t.initialIssue}</p>
-              {isFrontdesk && (
-                <select defaultValue="" onChange={(e) => e.target.value && assignTech(t._id, e.target.value)} className="w-full mt-2 border rounded-lg px-2 py-1">
-                  <option value="">Phân công kỹ thuật viên</option>
-                  {technicians.map((tech) => (
-                    <option key={tech._id} value={tech._id}>{tech.fullName}</option>
-                  ))}
-                </select>
-              )}
-            </div>
-          ))}
-        </section>
-
-        <section className="bg-white border rounded-2xl p-4">
-          <h2 className="font-semibold mb-3">Đang xử lý</h2>
-          {inFlow.map((t) => (
-            <motion.div key={t._id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="border rounded-xl p-3 mb-3">
-              <p className="font-semibold">{t.ticketCode}</p>
-              <div className="mb-1">
-                <span className={`inline-flex px-2 py-1 rounded-full text-xs font-semibold ${statusColorClasses[t.status] || 'bg-slate-100 text-slate-700'}`}>
-                  {statusLabels[t.status] || t.status}
-                </span>
-                {t.isWarrantyClaim && (
-                  <span className="ml-1 inline-flex px-2 py-1 rounded-full text-xs font-bold bg-violet-100 text-violet-700">BẢO HÀNH</span>
-                )}
-              </div>
-              {renderTimeline(t.status)}
-              <p className="text-sm mt-2">{t.device?.customer?.fullName}</p>
-              <p className="text-xs text-slate-500">{t.device?.deviceType || '-'} • {t.device?.brand || '-'} • {t.device?.model || '-'}</p>
-              <p className="text-xs text-slate-500">{t.initialIssue}</p>
-
-              {isTechnician && t.status === 'DIAGNOSING' && (
-                <button onClick={() => { setActive(t); setActiveTab('request'); setQuote({ diagnosisResult: '', laborCost: '', estimatedCost: '', workDescription: '', estimatedCompletionDate: '' }); setQuoteError(''); }} className="mt-2 text-sm bg-blue-600 text-white px-3 py-1 rounded-lg">Chẩn đoán & gửi yêu cầu kho</button>
-              )}
-
-              {isTechnician && t.status === 'INVENTORY_APPROVED' && (
-                <button
-                  onClick={() => {
-                    setActive(t);
-                    if (t.isWarrantyClaim && t.warrantyClaimType === 'STORE_FAULT') {
-                      setActiveTab('warranty');
-                    } else {
-                      const existingQuote = t.quote || {};
-                      const laborValue = existingQuote.laborCost ?? existingQuote.estimatedCost;
-                      const laborCost = laborValue ? String(laborValue) : '';
-                      const totalCost = Number(laborValue || 0) + approvedPartsCost;
-                      setQuote({ diagnosisResult: existingQuote.diagnosisResult || '', laborCost, estimatedCost: totalCost ? String(totalCost) : '', workDescription: existingQuote.workDescription || '', estimatedCompletionDate: existingQuote.estimatedCompletionDate ? String(existingQuote.estimatedCompletionDate).slice(0, 10) : '' });
-                      setQuoteError('');
-                      setActiveTab('quote');
-                    }
-                  }}
-                  className={`mt-2 text-sm text-white px-3 py-1 rounded-lg ${t.isWarrantyClaim && t.warrantyClaimType === 'STORE_FAULT' ? 'bg-violet-600' : 'bg-purple-600'}`}
-                >
-                  {t.isWarrantyClaim && t.warrantyClaimType === 'STORE_FAULT' ? 'Xử lý bảo hành' : 'Nhập báo giá'}
-                </button>
-              )}
-
-              {isTechnician && t.status === 'INVENTORY_REJECTED' && (
-                <button onClick={() => { setActive(t); setActiveTab('reject'); setRejectionMessage('Hiện tại cửa hàng không có linh kiện thay thế. Mong quý khách thông cảm.'); }} className="mt-2 text-sm bg-rose-600 text-white px-3 py-1 rounded-lg">Gửi thông báo cho khách</button>
-              )}
-
-              {isTechnician && t.status === 'CUSTOMER_APPROVED' && (
-                <button onClick={() => startRepair(t._id)} className="mt-2 text-sm bg-emerald-600 text-white px-3 py-1 rounded-lg">Bắt đầu sửa</button>
-              )}
-
-              {isTechnician && t.status === 'IN_PROGRESS' && (
-                t.isWarrantyClaim
-                  ? <button onClick={() => completeWarranty(t._id)} className="mt-2 text-sm bg-violet-600 text-white px-3 py-1 rounded-lg">Hoàn thành bảo hành & gửi mail</button>
-                  : <button onClick={() => complete(t._id)} className="mt-2 text-sm bg-indigo-600 text-white px-3 py-1 rounded-lg">Hoàn thành & gửi mail lấy máy</button>
-              )}
-            </motion.div>
-          ))}
-        </section>
-
-        <section className="bg-white border rounded-2xl p-4">
-          <div className="flex items-center justify-between mb-3 gap-2">
-            <h2 className="font-semibold">Hoàn tất / Từ chối</h2>
+        <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
+          <div className="relative w-full sm:w-80">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
             <input
-              value={doneSearch}
-              onChange={(e) => setDoneSearch(e.target.value)}
-              placeholder="Tìm mã phiếu / khách / thiết bị"
-              className="border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs bg-white w-52"
+              type="text"
+              placeholder="Tìm tên, SĐT, dòng máy..."
+              className="w-full bg-white border border-slate-200 rounded-xl py-2.5 pl-10 pr-10 text-sm focus:ring-2 focus:ring-indigo-500 outline-none transition-all shadow-sm"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
             />
+            {searchTerm && (
+              <button
+                onClick={() => setSearchTerm("")}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-rose-500"
+              >
+                <Eraser size={16} />
+              </button>
+            )}
           </div>
 
-          {donePaged.map((t) => (
-            <div key={t._id} className="border rounded-xl p-3 mb-3">
-              <div className="flex items-start justify-between gap-2 mb-1">
-                <p className="font-bold text-base text-slate-900">{t.ticketCode}</p>
-                <span className={`inline-flex px-2.5 py-1 rounded-full text-xs font-bold ${statusColorClasses[t.status] || 'bg-slate-50 text-slate-500'}`}>
-                  {statusLabels[t.status] || t.status}
-                </span>
-              </div>
-              <p className="text-sm">{t.device?.customer?.fullName}</p>
-              <p className="text-xs text-slate-500">{t.device?.deviceType || '-'} • {t.device?.brand || '-'} • {t.device?.model || '-'}</p>
-              <p className="text-xs text-slate-500">{t.initialIssue}</p>
-            </div>
-          ))}
-
-          <div className="flex items-center justify-between text-xs text-slate-500 mt-2">
-            <span>Trang {donePage}/{doneTotalPages}</span>
-            <div className="flex gap-1">
-              <button onClick={() => setDonePage((p) => Math.max(1, p - 1))} disabled={donePage <= 1} className="px-2 py-1 border rounded disabled:opacity-40">Trước</button>
-              <button onClick={() => setDonePage((p) => Math.min(doneTotalPages, p + 1))} disabled={donePage >= doneTotalPages} className="px-2 py-1 border rounded disabled:opacity-40">Sau</button>
-            </div>
-          </div>
-        </section>
+          <button onClick={fetchAllTickets} className="bg-white border text-slate-600 px-4 py-2.5 rounded-xl font-bold text-sm hover:bg-slate-50 transition-colors shadow-sm">
+            Làm mới
+          </button>
+        </div>
       </div>
 
-      {active && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
-          <div className="bg-white w-full max-w-xl rounded-2xl p-5 space-y-4">
-            <div className="flex items-center justify-between">
+      {loading && tickets.length === 0 ? (
+        <div className="flex justify-center py-20">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+          {/* CỘT 1: CHỜ TIẾP NHẬN */}
+          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+            <div className="flex items-center gap-2 mb-4 pb-3 border-b">
+              <div className="p-2 bg-rose-100 text-rose-600 rounded-lg"><AlertCircle size={20} /></div>
+              <h2 className="text-lg font-bold">Chờ nhận máy ({pendingTickets.length})</h2>
+            </div>
+
+            <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-2 custom-scrollbar">
+              {pendingTickets.map((t) => (
+                <div key={t._id} className="border border-slate-200 rounded-xl p-4 hover:border-indigo-300 transition-colors bg-slate-50/50">
+                  <div className="flex gap-4">
+                    <img src={t.img} alt="Máy" className="w-20 h-20 rounded-lg object-cover border border-slate-200 bg-white flex-shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <h3 className="font-bold text-base text-indigo-900 flex flex-wrap items-center gap-1.5 leading-tight mb-2">
+                        <Cpu size={16} className="text-indigo-500 flex-shrink-0" />
+                        <span className="truncate">{t.deviceId?.brand} {t.deviceId?.model}</span>
+                        {t.deviceId?.deviceType && (
+                          <span className="text-[10px] text-slate-700 bg-indigo-100/50 px-2 py-0.5 rounded-full border border-indigo-200 whitespace-nowrap">
+                            {t.deviceId.deviceType}
+                          </span>
+                        )}
+                      </h3>
+
+                      <div className="text-xs text-slate-500 space-y-1.5">
+                        <p className="flex items-center gap-1.5 truncate">
+                          <User size={12} /> {t.customerId?.fullName || "Khách vãng lai"}
+                        </p>
+                        <p className="flex items-center gap-1.5 truncate">
+                          <Phone size={12} /> {t.customerId?.phone || "Không rõ SĐT"}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 bg-white p-3 rounded-xl border border-slate-100 text-sm text-slate-600">
+                    <span className="font-semibold text-slate-800">Lỗi:</span> {t.description}
+                  </div>
+
+                  <button
+                    onClick={() => handleAcceptTicket(t._id)}
+                    className="w-full mt-3 flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl font-bold text-sm transition-all"
+                  >
+                    <CheckCircle2 size={18} />
+                    Nhận Máy Kiểm Tra
+                  </button>
+                </div>
+              ))}
+              {pendingTickets.length === 0 && <p className="text-center text-slate-400 py-10 text-sm">Không tìm thấy máy phù hợp</p>}
+            </div>
+          </div>
+
+          {/* CỘT 2: CÔNG VIỆC CỦA KTV NÀY (Bao gồm Diagnosing và Repairing) */}
+          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 border-t-4 border-t-indigo-400">
+            <div className="flex items-center gap-2 mb-4 pb-3 border-b">
+              <div className="p-2 bg-indigo-100 text-indigo-600 rounded-lg"><Wrench size={20} /></div>
+              <h2 className="text-lg font-bold">Công việc đang xử lý ({diagnosingTickets.length + repairingTickets.length})</h2>
+            </div>
+
+            <div className="space-y-6 max-h-[75vh] overflow-y-auto pr-2 custom-scrollbar">
+
+              {/* NHÓM: ĐANG KIỂM TRA (DIAGNOSING) */}
+              {diagnosingTickets.length > 0 && (
+                <div className="space-y-3">
+                  <h3 className="text-xs font-black text-amber-600 uppercase tracking-widest flex items-center gap-2 bg-amber-50 p-2 rounded-lg border border-amber-100">
+                    <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span> Cần kiểm tra & báo giá ({diagnosingTickets.length})
+                  </h3>
+                  {diagnosingTickets.map((t) => (
+                    <div key={t._id} className="border border-amber-200 rounded-xl p-4 bg-amber-50/30 hover:border-amber-400 transition-colors">
+                      <div className="flex gap-4 mb-3">
+                        <img src={t.img} alt="Máy" className="w-16 h-16 rounded-lg object-cover border border-amber-100 bg-white flex-shrink-0" />
+                        <div className="flex-1 min-w-0">
+                          <h3 className="font-bold text-slate-800 flex flex-wrap items-center gap-1.5 leading-tight">
+                            {t.deviceId?.brand} {t.deviceId?.model}
+                            {t.deviceId?.deviceType && (
+                              <span className="text-[10px] bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full border border-amber-200 whitespace-nowrap">
+                                {t.deviceId.deviceType}
+                              </span>
+                            )}
+                          </h3>
+                          <p className="text-xs text-slate-600 line-clamp-2 mt-2 bg-white/50 p-2 rounded-lg border border-amber-100 italic">
+                            "{t.description}"
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => {
+                          setActiveTicket(t);
+                          setIssueText(t.issue || "");
+                          setPriceValue(t.price || "");
+                          setImagePreview(null);
+                        }}
+                        className="w-full bg-amber-500 hover:bg-amber-600 text-white py-2.5 rounded-xl font-bold text-sm transition-colors shadow-sm"
+                      >
+                        Cập nhật kết quả kiểm tra
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* NHÓM: ĐANG SỬA CHỮA (REPAIRING) */}
+              {repairingTickets.length > 0 && (
+                <div className="space-y-3">
+                  <h3 className="text-xs font-black text-blue-600 uppercase tracking-widest flex items-center gap-2 bg-blue-50 p-2 rounded-lg border border-blue-100">
+                    <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span> Đang tiến hành sửa chữa ({repairingTickets.length})
+                  </h3>
+                  {repairingTickets.map((t) => (
+                    <div key={t._id} className="border border-blue-200 rounded-xl p-4 bg-blue-50/30 hover:border-blue-400 transition-colors shadow-sm">
+                      <div className="flex gap-4 mb-3">
+                        <img src={t.img} alt="Máy" className="w-16 h-16 rounded-lg object-cover border border-blue-100 bg-white flex-shrink-0" />
+                        <div className="flex-1 min-w-0">
+                          <h3 className="font-bold text-slate-800 flex flex-wrap items-center gap-1.5 leading-tight mb-2">
+                            {t.deviceId?.brand} {t.deviceId?.model}
+                            {t.deviceId?.deviceType && (
+                              <span className="text-[10px] bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full border border-blue-200 whitespace-nowrap">
+                                {t.deviceId.deviceType}
+                              </span>
+                            )}
+                          </h3>
+                          <div className="space-y-1 text-xs">
+                            <p className="text-slate-500">
+                              <span className="font-bold text-slate-700">Lỗi xác nhận:</span> {t.issue || t.description}
+                            </p>
+                            {t.price && (
+                              <p className="text-slate-500">
+                                <span className="font-bold text-slate-700">Giá chốt:</span> <span className="text-rose-600 font-bold">{t.price.toLocaleString("vi-VN")} đ</span>
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => handleCompleteTicket(t._id)}
+                        className="w-full flex justify-center items-center gap-2 bg-emerald-500 hover:bg-emerald-600 text-white py-2.5 rounded-xl font-bold text-sm transition-colors shadow-sm"
+                      >
+                        <Check size={18} /> Đã sửa xong
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {diagnosingTickets.length === 0 && repairingTickets.length === 0 && (
+                <div className="flex flex-col items-center justify-center py-10 opacity-50">
+                  <Hammer size={48} className="text-slate-300 mb-3" />
+                  <p className="text-center text-slate-500 font-medium">Chưa có máy nào đang xử lý</p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL BÁO LỖI VÀ BÁO GIÁ (Giữ nguyên không đổi) */}
+      {activeTicket && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-white w-full max-w-lg rounded-2xl shadow-xl animate-in zoom-in duration-200">
+            <div className="px-6 py-4 border-b flex justify-between items-center bg-slate-50 rounded-t-2xl">
               <div>
-                <h3 className="font-bold text-lg">Xử lý phiếu {active.ticketCode}</h3>
-                <p className="text-xs text-slate-500">{active.device?.deviceType || '-'} • {active.device?.brand || '-'} • {active.device?.model || '-'}</p>
-                <p className="text-xs text-slate-600 mt-1">{active.initialIssue || 'Chưa có mô tả lỗi'}</p>
+                <h3 className="font-black text-slate-800 text-lg">Ghi nhận báo giá</h3>
+                <p className="text-xs text-slate-500 font-medium mt-0.5">{activeTicket.deviceId?.brand} {activeTicket.deviceId?.model}</p>
               </div>
-              <div className="flex gap-2">
-                <button onClick={() => setActiveTab('request')} className={`px-3 py-1 rounded-lg text-sm ${activeTab === 'request' ? 'bg-blue-600 text-white' : 'border'}`}>Yêu cầu kho</button>
-                {!(active.isWarrantyClaim && active.warrantyClaimType === 'STORE_FAULT') && (
-                  <button onClick={() => setActiveTab('quote')} disabled={active.status !== 'INVENTORY_APPROVED'} className={`px-3 py-1 rounded-lg text-sm ${activeTab === 'quote' ? 'bg-purple-600 text-white' : 'border'} disabled:opacity-50`}>Báo giá</button>
-                )}
-                {active.isWarrantyClaim && active.warrantyClaimType === 'STORE_FAULT' && (
-                  <button onClick={() => setActiveTab('warranty')} disabled={active.status !== 'INVENTORY_APPROVED'} className={`px-3 py-1 rounded-lg text-sm ${activeTab === 'warranty' ? 'bg-violet-600 text-white' : 'border'} disabled:opacity-50`}>Bảo hành</button>
-                )}
-                <button onClick={() => setActiveTab('reject')} disabled={active.status !== 'INVENTORY_REJECTED'} className={`px-3 py-1 rounded-lg text-sm ${activeTab === 'reject' ? 'bg-rose-600 text-white' : 'border'} disabled:opacity-50`}>Từ chối kho</button>
+              <button onClick={() => setActiveTicket(null)} className="p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-full transition-colors"><X size={20} /></button>
+            </div>
+
+            <div className="p-6 space-y-5">
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase block mb-2 tracking-wider">1. Ảnh tình trạng bên trong</label>
+                <div className="flex gap-4 items-end">
+                  <img src={imagePreview || activeTicket.img} className="w-24 h-24 rounded-xl object-cover border-2 border-slate-200" alt="Preview" />
+                  <label className="cursor-pointer bg-indigo-50 text-indigo-700 border border-indigo-100 px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-indigo-100 transition-colors">
+                    Tải ảnh mới lên
+                    <input type="file" className="hidden" accept="image/*" onChange={(e) => {
+                      if (e.target.files?.[0]) {
+                        setNewImageFile(e.target.files[0]);
+                        setImagePreview(URL.createObjectURL(e.target.files[0]));
+                      }
+                    }} />
+                  </label>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase block mb-2 tracking-wider">2. Báo lỗi chi tiết</label>
+                <textarea
+                  className="w-full border-2 border-slate-200 rounded-xl p-3 text-sm focus:border-indigo-500 outline-none transition-colors"
+                  rows={3}
+                  value={issueText}
+                  onChange={(e) => setIssueText(e.target.value)}
+                  placeholder="VD: Chết IC Nguồn, cần thay thế..."
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase block mb-2 tracking-wider">3. Chi phí dự kiến (VNĐ)</label>
+                <input
+                  type="number"
+                  className="w-full border-2 border-slate-200 rounded-xl p-3 text-lg font-bold focus:border-indigo-500 outline-none transition-colors"
+                  value={priceValue}
+                  onChange={(e) => setPriceValue(Number(e.target.value))}
+                  placeholder="VD: 500000"
+                />
               </div>
             </div>
 
-            {activeTab === 'request' && (
-              <div className="border rounded-lg p-3 space-y-3">
-                <label className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" checked={inventoryReq.needsReplacement} onChange={(e) => setInventoryReq({ ...inventoryReq, needsReplacement: e.target.checked })} />
-                  Có cần thay linh kiện (gửi kho duyệt)
-                </label>
-
-                {inventoryReq.needsReplacement && (
-                  <div className="space-y-2">
-                    {inventoryReq.requiredParts.map((item, index) => (
-                      <div key={`part-row-${index}`} className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                        <select className="border rounded px-2 py-2" value={item.part} onChange={(e) => { const next = [...inventoryReq.requiredParts]; next[index] = { ...next[index], part: e.target.value }; setInventoryReq({ ...inventoryReq, requiredParts: next }); }}>
-                          <option value="">Chọn linh kiện</option>
-                          {parts.map((p) => (
-                            <option key={p._id} value={p._id}>{p.partName}{p.brand ? ` (${p.brand})` : ''} • tồn {p.stock ?? 0}</option>
-                          ))}
-                        </select>
-                        <input type="number" min={1} className="border rounded px-2 py-2" placeholder="Số lượng" value={item.quantity} onChange={(e) => { const next = [...inventoryReq.requiredParts]; next[index] = { ...next[index], quantity: Number(e.target.value) }; setInventoryReq({ ...inventoryReq, requiredParts: next }); }} />
-                        <button type="button" onClick={() => { const next = inventoryReq.requiredParts.filter((_, i) => i !== index); setInventoryReq({ ...inventoryReq, requiredParts: next.length ? next : [{ part: '', quantity: 1, unitPrice: 0 }] }); }} className="px-2 py-2 rounded border text-red-600">Xóa</button>
-                      </div>
-                    ))}
-                    <button type="button" onClick={() => setInventoryReq({ ...inventoryReq, requiredParts: [...inventoryReq.requiredParts, { part: '', quantity: 1, unitPrice: 0 }] })} className="text-sm text-blue-600">+ Thêm linh kiện</button>
-                  </div>
-                )}
-
-                {inventoryReq.needsReplacement && <textarea className="w-full border rounded mt-2 p-2" placeholder="Ghi chú cho kho" value={inventoryReq.noteFromTechnician} onChange={(e) => setInventoryReq({ ...inventoryReq, noteFromTechnician: e.target.value })} />}
-                <button onClick={submitInventoryRequest} className="mt-2 bg-amber-600 text-white px-3 py-1 rounded text-sm">{inventoryReq.needsReplacement ? 'Gửi yêu cầu kho' : 'Bỏ qua yêu cầu linh kiện'}</button>
-              </div>
-            )}
-
-{activeTab === 'quote' && (
-              <div className="border rounded-lg p-3 space-y-3">
-                <div>
-                  <div className="text-xs uppercase text-slate-500 mb-2">Linh kiện đã duyệt</div>
-                  <div className="space-y-2 text-sm">
-                    {(active.inventoryRequest?.requiredParts || []).length === 0 && (
-                      <p className="text-slate-500">Không có linh kiện yêu cầu.</p>
-                    )}
-                    {(active.inventoryRequest?.requiredParts || []).map((item, index) => (
-                      <div key={`approved-${index}`} className="space-y-1">
-                        <div className="flex justify-between text-sm">
-                          <span>{item.part?.partName || 'Linh kiện'} {item.part?.brand ? `(${item.part.brand})` : ''}</span>
-                          <span>x{item.quantity || 0} • {(item.part?.price || 0).toLocaleString('vi-VN')} ₫</span>
-                        </div>
-                        {item.part?._id && (
-                          <div className="flex items-center gap-1 flex-wrap">
-                            <span className="text-xs text-slate-500">Bảo hành:</span>
-                            {[0, 1, 3, 6].map((m) => (
-                              <button
-                                key={m}
-                                type="button"
-                                onClick={() => setPartsWarranty((prev) => ({ ...prev, [item.part!._id!]: m }))}
-                                className={`px-2 py-0.5 rounded text-xs border transition-all ${(partsWarranty[item.part?._id ?? ''] ?? 0) === m ? 'bg-indigo-600 text-white border-indigo-600' : 'border-slate-300 text-slate-600'}`}
-                              >
-                                {m === 0 ? 'Không' : `${m} tháng`}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-                <input className="w-full border rounded p-2" placeholder="Chẩn đoán" value={quote.diagnosisResult} onChange={(e) => setQuote({ ...quote, diagnosisResult: e.target.value })} />
-                <div className="rounded border p-2 text-sm bg-slate-50">
-                  Giá linh kiện: <strong>{approvedPartsCost.toLocaleString('vi-VN')} ₫</strong>
-                </div>
-                <input
-                  className="w-full border rounded p-2"
-                  type="number"
-                  placeholder="Tiền công thợ"
-                  value={quote.laborCost}
-                  onChange={(e) => {
-                    const laborCost = e.target.value;
-                    const totalCost = Number(laborCost || 0) + approvedPartsCost;
-                    setQuote({
-                      ...quote,
-                      laborCost,
-                      estimatedCost: totalCost ? String(totalCost) : '',
-                    });
-                  }}
-                />
-                <div className="rounded border p-2 text-sm bg-slate-50">
-                  Chi phí ước tính: <strong>{quote.estimatedCost ? Number(quote.estimatedCost).toLocaleString('vi-VN') : 0} ₫</strong>
-                </div>
-                <textarea className="w-full border rounded p-2" placeholder="Mô tả công việc" value={quote.workDescription} onChange={(e) => setQuote({ ...quote, workDescription: e.target.value })} />
-                <input
-                  className="w-full border rounded p-2"
-                  type="date"
-                  min={todayString}
-                  value={quote.estimatedCompletionDate}
-                  onChange={(e) => setQuote({ ...quote, estimatedCompletionDate: e.target.value })}
-                />
-                {quoteError && <p className="text-sm text-red-600">{quoteError}</p>}
-                <button
-                  onClick={submitQuote}
-                  disabled={active.status !== 'INVENTORY_APPROVED'}
-                  className="bg-blue-600 text-white px-3 py-2 rounded text-sm disabled:opacity-50"
-                >
-                  Gửi báo giá qua email khách
-                </button>
-              </div>
-            )}
-            {activeTab === 'reject' && (
-              <div className="border rounded-lg p-3 space-y-3">
-                <textarea className="w-full border rounded p-2" rows={4} value={rejectionMessage} onChange={(e) => setRejectionMessage(e.target.value)} />
-                <button onClick={sendInventoryRejection} disabled={active.status !== 'INVENTORY_REJECTED'} className="bg-rose-600 text-white px-3 py-2 rounded text-sm disabled:opacity-50">Gửi email cho khách</button>
-              </div>
-            )}
-
-            {activeTab === 'warranty' && active.isWarrantyClaim && active.warrantyClaimType === 'STORE_FAULT' && (
-              <div className="border border-violet-200 rounded-lg p-3 space-y-3 bg-violet-50">
-                <div className="text-xs font-bold uppercase text-violet-600 mb-1">Bảo hành miễn phí — Lỗi cửa hàng</div>
-                <div className="space-y-2 text-sm">
-                  {(active.inventoryRequest?.requiredParts || []).length === 0 ? (
-                    <p className="text-slate-500">Không có linh kiện yêu cầu.</p>
-                  ) : (
-                    (active.inventoryRequest?.requiredParts || []).map((item, index) => (
-                      <div key={index} className="flex justify-between bg-white rounded-lg px-3 py-2 border border-violet-100">
-                        <span className="font-medium">{item.part?.partName || 'Linh kiện'}{item.part?.brand ? ` (${item.part.brand})` : ''}</span>
-                        <span className="text-violet-700 font-bold">x{item.quantity || 0} · Miễn phí</span>
-                      </div>
-                    ))
-                  )}
-                </div>
-                <div className="rounded-lg bg-white border border-violet-200 p-2 text-xs text-violet-700">
-                  Linh kiện sẽ được thay miễn phí. Sau khi hoàn thành, hệ thống tự gửi mail thông báo khách đến lấy máy.
-                </div>
-                <button
-                  onClick={() => startWarrantyRepair(active._id).then(() => { setActive(null); setActiveTab('request'); })}
-                  disabled={active.status !== 'INVENTORY_APPROVED'}
-                  className="bg-violet-600 text-white px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50 w-full"
-                >
-                  Bắt đầu sửa bảo hành
-                </button>
-              </div>
-            )}
-
-            <button onClick={() => { setActive(null); setActiveTab('request'); }} className="w-full bg-slate-200 rounded py-2">Đóng</button>
+            <div className="p-4 px-6 bg-slate-50 rounded-b-2xl flex gap-3 border-t border-slate-100">
+              <button onClick={() => setActiveTicket(null)} className="flex-1 py-3 bg-white border border-slate-200 rounded-xl font-bold text-slate-600 hover:bg-slate-100 transition-colors">Hủy</button>
+              <button
+                onClick={handleSubmitDiagnosis}
+                disabled={!issueText || !priceValue}
+                className="flex-[2] bg-indigo-600 disabled:bg-slate-300 disabled:cursor-not-allowed text-white py-3 rounded-xl font-bold shadow-lg shadow-indigo-200 hover:bg-indigo-700 transition-colors"
+              >
+                Lưu & Chuyển báo khách
+              </button>
+            </div>
           </div>
         </div>
       )}
     </div>
   );
-};
+}
