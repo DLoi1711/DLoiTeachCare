@@ -23,8 +23,8 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:3000/api"
 const DEMO_ACCOUNTS = [
   {
     role: "Quản lý",
-    email: "vunthde180740@fpt.edu.vn",
-    password: "hoangvu",
+    email: "loidqhe170231@fpt.edu.vn",
+    password: "123123",
     icon: Shield,
     color: "text-blue-600",
     bg: "bg-blue-100 dark:bg-blue-900/30",

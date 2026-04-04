@@ -12,6 +12,8 @@ const kpiRoutes = require('./routes/kpi.routes');
 const userSalaryRoutes = require('./routes/userSalary.routes')
 const warrantyRoutes = require('./routes/warranty.routes')
 const customerRouter = require('./modules/customer/customer.routes')
+const payslipRouter = require('./modules/payslip/payslip.routes')
+const salaryConfigRouter = require('./modules/salaryConfig/salaryConfig.routes')
 
 const connectDB = require('./config/mongo')
 require('dotenv').config();
@@ -39,6 +41,9 @@ app.use('/api/schedules', workScheduleRoutes);
 app.use('/api/salary', userSalaryRoutes);
 app.use('/api/warranties', warrantyRoutes);
 app.use('/api/customers', customerRouter)
+app.use('/api/payslips', payslipRouter)
+app.use('/api/salaryConfigs', salaryConfigRouter)
+
 
 
 module.exports = app;
