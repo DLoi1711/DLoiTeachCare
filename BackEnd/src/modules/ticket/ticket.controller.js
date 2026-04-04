@@ -70,20 +70,20 @@ exports.diagnoseTicket = async (req, res) => {
     try {
         const imageUrl = req.file ? req.file.path : null;
 
-        if (!imageUrl) {
-            return res.status(400).json({ message: 'Vui lòng cung cấp ảnh tình trạng máy' });
-        }
-        const price = req.body.price
-        req.body.price = Number(price)
-        req.body.img = imageUrl
+        const price = req.body.price;
+        req.body.price = Number(price);
 
-        const ticketId = req.params.id
-        const ticket = await ticketService.diagnoseTicket(ticketId, req.body)
-        res.json(ticket)
+        if (imageUrl) {
+            req.body.img = imageUrl;
+        }
+
+        const ticketId = req.params.id;
+        const ticket = await ticketService.diagnoseTicket(ticketId, req.body);
+        res.json(ticket);
     } catch (err) {
-        res.json({ message: err.message || 'Khong thanh cong' })
+        res.json({ message: err.message || "Khong thanh cong" });
     }
-}
+};
 
 exports.getAllAwaitingQuoteTicket = async (req, res) => {
     try {
@@ -128,5 +128,14 @@ exports.getReparedTicket = async (req, res) => {
         res.json(tickets)
     } catch (err) {
         res.json({ message: err.message || 'that bai' })
+    }
+}
+
+exports.completedTicket = async (req, res) => {
+    try {
+        const ticket = await ticketService.completedTicket(req.params.id)
+        res.json(ticket)
+    } catch (err) {
+        res.json({ message: err.message || 'Khong thanh cong' })
     }
 }

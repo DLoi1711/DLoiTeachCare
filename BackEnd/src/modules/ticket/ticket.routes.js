@@ -13,5 +13,6 @@ router.put('/:id/agree', auth, ticketController.repairingTicket)
 router.put('/:id/repaired', auth, ticketController.repairedTicket)
 router.delete('/:id', auth, ticketController.denyTicket)
 router.get('/repaired', auth, ticketController.getReparedTicket)
+router.put('/:id/completed', auth, ticketController.completedTicket)
 
 module.exports = router;

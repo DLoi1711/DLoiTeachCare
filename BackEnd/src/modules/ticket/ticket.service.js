@@ -34,3 +34,7 @@ exports.repairingTicket = async (ticketId) => {
 exports.repairedTicket = async (ticketId) => {
   return await Ticket.findByIdAndUpdate(ticketId, { status: 'Repaired' }, { new: true });
 }
+
+exports.completedTicket = async (ticketId) => {
+return await Ticket.findByIdAndUpdate(ticketId, { status: 'Completed' }, { new: true });
+}  

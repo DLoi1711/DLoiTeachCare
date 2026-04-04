@@ -67,9 +67,9 @@ interface DeviceSuggestion {
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:3000/api";
 
 // bank info
-const BANK_ID = "OCB"; 
-const ACCOUNT_NO = "CASS049204001504"; 
-const ACCOUNT_NAME = "Nguyen Viet Nguyen"; 
+const BANK_ID = "OCB";
+const ACCOUNT_NO = "CASS049204001504";
+const ACCOUNT_NAME = "Nguyen Viet Nguyen";
 const QR_TEMPLATE = "qr-only";
 
 export const ReceptionistBoard: React.FC = () => {
@@ -77,7 +77,7 @@ export const ReceptionistBoard: React.FC = () => {
 
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [awaitingTickets, setAwaitingTickets] = useState<Ticket[]>([]);
-  const [repairedTickets, setRepairedTickets] = useState<Ticket[]>([]); 
+  const [repairedTickets, setRepairedTickets] = useState<Ticket[]>([]);
 
   const [isLoadingTickets, setIsLoadingTickets] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -110,7 +110,7 @@ export const ReceptionistBoard: React.FC = () => {
       const [pendingRes, awaitingRes, repairedRes] = await Promise.all([
         axios.get(`${API_BASE}/tickets/pending`),
         axios.get(`${API_BASE}/tickets/awaitingQuote`),
-        axios.get(`${API_BASE}/tickets/repaired`) // API get các ticket đã sửa xong
+        axios.get(`${API_BASE}/tickets/repaired`)
       ]);
 
       setTickets(pendingRes.data.data || pendingRes.data || []);
@@ -125,8 +125,6 @@ export const ReceptionistBoard: React.FC = () => {
 
   useEffect(() => {
     fetchTicketsData();
-    const interval = setInterval(fetchTicketsData, 30000);
-    return () => clearInterval(interval);
   }, []);
 
   // AUTO CHECK THANH TOÁN (Chỉ chạy khi mở Modal PaymentTicket)
@@ -134,35 +132,27 @@ export const ReceptionistBoard: React.FC = () => {
     let intervalId: NodeJS.Timeout;
 
     if (paymentTicket && !isPaymentSuccess) {
-      const checkPayment = async () => {
-        try {
-          // --- LOGIC GỌI SEPAY / CHECK LỊCH SỬ GIAO DỊCH (Thay thế API của bạn vào đây) ---
-          // const res = await axios.get("https://my.sepay.vn/userapi/transactions/list", { headers: {...} });
-          // const isPaid = res.data.transactions.some(t => t.code.includes(`Pay${paymentTicket._id}`) && t.amount >= paymentTicket.price);
 
-          const expectedContent = `Pay${paymentTicket._id}`;
-          console.log(`Đang chờ nhận tiền... Nội dung CK cần tìm: ${expectedContent}`);
-
-          // NẾU TÌM THẤY GIAO DỊCH:
-          // setIsPaymentSuccess(true);
-          // await handleCompleteTicket(paymentTicket._id); // Đổi status -> Recived / Completed
-
-        } catch (error) {
-          console.error("Lỗi kiểm tra thanh toán:", error);
-        }
-      };
-
-      // Gọi hàm check mỗi 5 giây
-      intervalId = setInterval(checkPayment, 5000);
+      intervalId = setInterval(() => {
+        checkPaid(paymentTicket.price || 0, `Pay${paymentTicket._id}`)
+      }, 5000);
     }
-
-    // Tự động clear interval khi đóng popup hoặc unmount
+    if (isPaymentSuccess) {
+      completedTicket(paymentTicket?._id);
+    }
     return () => {
       if (intervalId) clearInterval(intervalId);
     };
   }, [paymentTicket, isPaymentSuccess]);
-
-  // Các hàm phụ trợ form...
+  const completedTicket = async (ticketId: string | undefined) => {
+    try {
+      console.log(`Completing ticket with ID: ${ticketId}`);
+      await axios.put(`${API_BASE}/tickets/${ticketId}/completed`);
+      fetchTicketsData();
+    } catch (err) {
+      console.error(err);
+    }
+  }
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       setImageFile(e.target.files[0]);
@@ -235,7 +225,8 @@ export const ReceptionistBoard: React.FC = () => {
   const handleAgreeQuote = async (ticketId: string) => {
     if (!confirm("Xác nhận KHÁCH ĐỒNG Ý sửa chữa?")) return;
     try {
-      await axios.put(`${API_BASE}/tickets/${ticketId}/agree`); fetchTicketsData();
+      await axios.put(`${API_BASE}/tickets/${ticketId}/agree`);
+      fetchTicketsData();
     } catch (err) {
       alert("Lỗi khi xác nhận!");
       console.error(err);
@@ -256,13 +247,46 @@ export const ReceptionistBoard: React.FC = () => {
   const handleCompleteTicket = async (ticketId: string) => {
     try {
       // Gọi API cập nhật trạng thái phiếu thành Completed hoặc Recived
-      await axios.patch(`${API_BASE}/tickets/${ticketId}`, { status: "Completed" });
+      await axios.put(`${API_BASE}/tickets/${ticketId}`, { status: "Completed" });
       setIsPaymentSuccess(true);
       fetchTicketsData();
     } catch (error) {
       alert("Lỗi khi cập nhật trạng thái hoàn thành!");
       console.error(error);
 
+    }
+  };
+
+  const checkPaid = async (amount: number, infor: string) => {
+    if (isPaymentSuccess) return;
+    try {
+      const response = await fetch(
+        'https://script.google.com/macros/s/AKfycbxHT2rsbazaMghhZJHZdtb1aXDnTmIBEFMN2ndH4cgKRg0JHS_dgVR8sLwJbvqaqWc9/exec',
+        {
+          method: 'GET',
+        }
+      );
+      if (!response.ok) {
+        throw new Error('Không thể kết nối đến server.');
+      }
+      const responseData = await response.json();
+      const dataList = responseData.data;
+      if (!dataList || dataList.length === 0) {
+        console.log('Chưa có dữ liệu giao dịch nào.');
+        return;
+      }
+      const lastPaid = dataList[dataList.length - 1];
+      const paidInfor: string = lastPaid["Mô tả"];
+      const paidAmount: number = lastPaid["Giá trị"];
+      if (paidAmount === amount && paidInfor === infor) {
+        setIsPaymentSuccess(true);
+        alert('Thanh toán thành công!');
+      } else {
+        console.log('Giao dịch cuối cùng không khớp với yêu cầu.');
+      }
+    } catch (err) {
+      alert(`Lỗi giao dịch: ${err}`);
+      console.error('Chi tiết lỗi:', err);
     }
   };
 

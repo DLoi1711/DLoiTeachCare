@@ -109,7 +109,7 @@ export default function TechnicianBoard() {
 
       if (newImageFile) formData.append("img", newImageFile);
 
-      await axios.patch(`${API_BASE}/tickets/${activeTicket._id}/diagnose`, formData, {
+      await axios.put(`${API_BASE}/tickets/${activeTicket._id}/diagnose`, formData, {
         headers: { "Content-Type": "multipart/form-data" },
       });
 
